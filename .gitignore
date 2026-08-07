@@ -8,3 +8,8 @@ __pycache__/
 venv/
 node_modules/
 .vercel/
+
+.vercel
+.env*
+.claude/scheduled_tasks.lock
+*.log

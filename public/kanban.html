@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow - 칸반</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="theme.js"></script>
+<script src="api.js"></script>
+<style>
+  .snap-x-mandatory { scroll-snap-type: x mandatory; }
+  .snap-start-always { scroll-snap-align: start; scroll-snap-stop: always; }
+  .no-bar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-bar::-webkit-scrollbar { display: none; }
+</style>
+</head>
+
+<body class="bg-page dark:bg-canvas text-ink dark:text-fg font-sans antialiased min-h-screen flex flex-col">
+
+<header class="sticky top-0 z-30 bg-white dark:bg-canvas border-b border-line dark:border-edge">
+  <div class="max-w-7xl mx-auto px-4 h-14 flex items-center gap-3">
+    <button id="burger" class="md:hidden w-8 h-8 -ml-1 grid place-items-center rounded-lg hover:bg-page dark:hover:bg-edge" aria-label="메뉴">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div class="hidden md:flex items-center gap-2 shrink-0">
+      <div class="w-7 h-7 rounded-lg bg-ink dark:bg-fg grid place-items-center text-white dark:text-canvas font-extrabold text-sm">T</div>
+      <span class="font-extrabold tracking-tight">TaskFlow</span>
+      <span class="text-ink-3 dark:text-dim px-1">/</span>
+    </div>
+    <span id="teamName" class="text-sm font-bold"></span>
+    <nav class="hidden md:flex items-center gap-1 ml-3">
+      <a href="kanban.html" class="px-3 py-1.5 rounded-lg text-sm font-bold bg-ink dark:bg-fg text-white dark:text-canvas">칸반</a>
+      <a href="chat.html" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-ink-2 dark:text-dim hover:bg-page dark:hover:bg-edge transition">채팅</a>
+      <a href="team.html" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-ink-2 dark:text-dim hover:bg-page dark:hover:bg-edge transition">멤버</a>
+    </nav>
+    <div class="ml-auto flex items-center gap-2" id="themeSlot"></div>
+    <span id="meEmail" class="hidden lg:block text-sm text-ink-2 dark:text-dim"></span>
+    <button id="logoutBtn" class="text-sm font-bold text-ink-2 dark:text-dim hover:text-ink dark:hover:text-fg transition">로그아웃</button>
+  </div>
+</header>
+
+<div class="max-w-7xl w-full mx-auto px-3 sm:px-4 pt-4 pb-3 flex items-center gap-2">
+  <div class="inline-flex gap-1.5 text-xs" id="filters">
+    <button data-filter="all" class="px-3 py-1.5 rounded-full font-bold bg-ink dark:bg-fg text-white dark:text-canvas">전체</button>
+    <button data-filter="me" class="px-3 py-1.5 rounded-full font-bold bg-white dark:bg-chip border border-line dark:border-edge text-ink-2 dark:text-dim">@me</button>
+    <button data-filter="unassigned" class="px-3 py-1.5 rounded-full font-bold bg-white dark:bg-chip border border-line dark:border-edge text-ink-2 dark:text-dim">미할당</button>
+  </div>
+</div>
+
+<main class="flex-1 w-full max-w-7xl mx-auto pb-24 md:pb-10">
+  <div id="board" class="flex md:grid md:grid-cols-3 gap-3 md:gap-4 px-3 sm:px-4
+                         overflow-x-auto md:overflow-visible snap-x-mandatory md:snap-none no-bar"></div>
+</main>
+
+<!-- 카드 상세 / 수정 모달 -->
+<div id="modal" class="hidden fixed inset-0 z-50 grid place-items-center px-4">
+  <div class="absolute inset-0 bg-black/40" data-close></div>
+  <div class="relative w-full max-w-[440px] rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge p-5">
+    <div class="flex items-start gap-2 mb-4">
+      <div>
+        <p id="modalId" class="text-[11px] font-mono text-ink-3 dark:text-dim"></p>
+        <h2 class="text-base font-extrabold mt-0.5">카드 상세</h2>
+      </div>
+      <button data-close class="ml-auto w-7 h-7 grid place-items-center rounded-lg text-ink-3 hover:bg-page dark:hover:bg-edge">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs font-bold mb-1.5">제목</label>
+        <input id="modalTitle" class="w-full h-11 px-3.5 rounded-xl bg-page dark:bg-chip border border-line dark:border-edge text-sm focus:outline-none focus:border-blue-dot transition">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold mb-1.5">상태</label>
+          <select id="modalStatus" class="w-full h-11 px-3 rounded-xl bg-page dark:bg-chip border border-line dark:border-edge text-sm focus:outline-none focus:border-blue-dot">
+            <option value="TODO">TODO</option><option value="DOING">DOING</option><option value="DONE">DONE</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1.5">담당자</label>
+          <select id="modalAssignee" class="w-full h-11 px-3 rounded-xl bg-page dark:bg-chip border border-line dark:border-edge text-sm focus:outline-none focus:border-blue-dot">
+            <option value="">미할당</option>
+          </select>
+        </div>
+      </div>
+      <p id="modalError" class="hidden text-[11px] font-semibold text-red-text dark:text-red-dot"></p>
+    </div>
+    <div class="flex gap-2 mt-4">
+      <button data-close class="flex-1 h-11 rounded-xl bg-white dark:bg-chip border border-line dark:border-edge text-sm font-bold">취소</button>
+      <button id="modalSave" class="flex-1 h-11 rounded-xl bg-ink dark:bg-fg text-white dark:text-canvas text-sm font-bold">저장</button>
+      <button id="modalDelete" class="h-11 px-4 rounded-xl bg-red-dot text-white text-sm font-bold">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- 삭제 확인 -->
+<div id="confirm" class="hidden fixed inset-0 z-50 grid place-items-center px-4">
+  <div class="absolute inset-0 bg-black/40" data-close></div>
+  <div class="relative w-full max-w-[360px] rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge border-l-[6px] border-l-red-dot p-5">
+    <h2 class="text-sm font-extrabold text-red-text dark:text-red-dot">카드를 삭제할까요</h2>
+    <p id="confirmText" class="text-[12px] text-ink-2 dark:text-dim mt-1">되돌릴 수 없음</p>
+    <div class="flex gap-2 mt-4">
+      <button data-close class="flex-1 h-11 rounded-xl bg-white dark:bg-chip border border-line dark:border-edge text-sm font-bold">취소</button>
+      <button id="confirmDelete" class="flex-1 h-11 rounded-xl bg-red-dot text-white text-sm font-bold">삭제</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById("themeSlot").innerHTML = window.THEME_BTN;
+  window.initTheme();
+
+  const $ = (id) => document.getElementById(id);
+  const S = window.STRIPE, L = window.LABEL;
+  const COLUMNS = ["TODO", "DOING", "DONE"];
+  const THEME = {
+    TODO:  { stripe: S.blue,   label: L.blue,   badge: "border-l-[3px] border-l-blue-dot" },
+    DOING: { stripe: S.orange, label: L.orange, badge: "border-l-[3px] border-l-orange-dot" },
+    DONE:  { stripe: S.green,  label: L.green,  badge: "border-l-[3px] border-l-green-dot" },
+  };
+
+  let user = null;
+  let members = [];
+  let currentFilter = "all";
+  let selectedTaskId = null;
+  const board = $("board");
+
+  document.getElementById("logoutBtn").onclick = async () => {
+    try { await window.Api.logout(); } catch {}
+    window.Auth.clearToken();
+    location.href = "login.html";
+  };
+
+  const hideAll = () => ["modal", "confirm"].forEach((i) => $(i).classList.add("hidden"));
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) hideAll(); });
+
+  const memberLabel = (id) => {
+    const m = members.find((m) => m.id === id);
+    return m ? "@" + m.email.split("@")[0] : null;
+  };
+
+  const cardHtml = (t) => {
+    const th = THEME[t.status];
+    const label = t.assignee_id
+      ? `<span class="${th.label}">${memberLabel(t.assignee_id) || "담당자"}</span>`
+      : `<span class="px-1.5 py-0.5 rounded bg-page dark:bg-chip text-ink-3 dark:text-dim">미할당</span>`;
+    return `
+      <article draggable="true" data-id="${t.id}"
+        class="js-card select-none cursor-grab rounded-xl bg-white dark:bg-surface border border-line dark:border-edge
+               ${th.stripe} px-3.5 py-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-150">
+        <h3 class="text-[14px] font-bold leading-snug text-ink dark:text-fg">${escapeHtml(t.title)}</h3>
+        <div class="mt-1.5 flex items-center gap-2 text-[11px] font-semibold">
+          <span class="font-mono text-ink-3 dark:text-dim">#${t.id}</span>
+          <span class="text-ink-3 dark:text-dim">&middot;</span>
+          ${label}
+        </div>
+      </article>`;
+  };
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  let allTasks = [];
+
+  const render = () => {
+    board.innerHTML = "";
+    COLUMNS.forEach((key) => {
+      const th = THEME[key];
+      const list = allTasks.filter((t) => t.status === key);
+      const sec = document.createElement("section");
+      sec.dataset.status = key;
+      sec.className = "snap-start-always shrink-0 w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-2rem)] md:w-auto rounded-2xl p-3 " +
+        "bg-black/[.03] dark:bg-white/[.02] border border-line dark:border-edge transition";
+      let inner = list.map(cardHtml).join("");
+      if (!list.length) {
+        inner = `<div class="grid place-items-center py-10 text-center">
+                   <p class="text-xs font-semibold text-ink-3 dark:text-dim">카드 없음</p>
+                   ${key === "TODO" ? `<button class="add-first mt-2 text-xs font-bold text-ink dark:text-fg underline">+ 첫 태스크 만들기</button>` : ""}
+                 </div>`;
+      }
+      sec.innerHTML = `
+        <header class="flex items-center gap-2 pb-3">
+          <span class="px-2.5 py-1 rounded-md text-[11px] font-extrabold tracking-wide bg-white dark:bg-chip
+                       border border-line dark:border-edge ${th.badge} ${th.label}">${key}</span>
+          <span class="text-xs font-bold text-ink-3 dark:text-dim">${list.length}</span>
+          <button class="add-btn ml-auto w-6 h-6 grid place-items-center rounded-md text-ink-3 dark:text-dim hover:bg-white dark:hover:bg-edge transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="cards space-y-2 min-h-[8rem]">${inner}</div>`;
+      board.appendChild(sec);
+
+      sec.querySelector(".add-btn").onclick = () => startInlineCreate(sec, key);
+      const addFirst = sec.querySelector(".add-first");
+      if (addFirst) addFirst.onclick = () => startInlineCreate(sec, key);
+    });
+    wireDrag();
+    wireCardClicks();
+  };
+
+  const startInlineCreate = (sec, status) => {
+    if (status !== "TODO") return; // 새 카드는 항상 TODO로 생성
+    const cardsEl = sec.querySelector(".cards");
+    if (cardsEl.querySelector(".inline-input")) return;
+    const box = document.createElement("div");
+    box.className = "inline-input rounded-xl bg-white dark:bg-surface border-2 border-blue-dot px-3.5 py-3";
+    box.innerHTML = `
+      <input class="w-full bg-transparent text-[14px] font-bold outline-none" placeholder="태스크 제목">
+      <p class="mt-1.5 text-[11px] text-ink-3 dark:text-dim">Enter 저장 · Esc 취소</p>`;
+    cardsEl.prepend(box);
+    const input = box.querySelector("input");
+    input.focus();
+    input.addEventListener("keydown", async (e) => {
+      if (e.key === "Escape") { render(); }
+      if (e.key === "Enter") {
+        const title = input.value.trim();
+        if (!title) return;
+        try {
+          const task = await window.Api.createTask(user.team_id, title, null);
+          allTasks.unshift(task);
+          render();
+        } catch (err) {
+          alert(window.errorMessage(err));
+        }
+      }
+    });
+  };
+
+  const wireDrag = () => {
+    document.querySelectorAll(".js-card").forEach((card) => {
+      card.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", card.dataset.id);
+      });
+    });
+    document.querySelectorAll("section[data-status]").forEach((sec) => {
+      sec.addEventListener("dragover", (e) => e.preventDefault());
+      sec.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        const taskId = Number(e.dataTransfer.getData("text/plain"));
+        const newStatus = sec.dataset.status;
+        const task = allTasks.find((t) => t.id === taskId);
+        if (!task || task.status === newStatus) return;
+        task.status = newStatus;
+        render();
+        try {
+          await window.Api.updateTaskStatus(taskId, newStatus);
+        } catch (err) {
+          alert(window.errorMessage(err));
+          await loadTasks();
+        }
+      });
+    });
+  };
+
+  const wireCardClicks = () => {
+    document.querySelectorAll(".js-card").forEach((card) => {
+      card.addEventListener("click", () => openModal(Number(card.dataset.id)));
+    });
+  };
+
+  const openModal = (taskId) => {
+    const task = allTasks.find((t) => t.id === taskId);
+    if (!task) return;
+    selectedTaskId = taskId;
+    $("modalId").textContent = "#" + task.id;
+    $("modalTitle").value = task.title;
+    $("modalStatus").value = task.status;
+    $("modalAssignee").innerHTML = `<option value="">미할당</option>` +
+      members.map((m) => `<option value="${m.id}" ${m.id === task.assignee_id ? "selected" : ""}>${m.email}</option>`).join("");
+    $("modalError").classList.add("hidden");
+    $("modalDelete").style.display = (task.creator_id === user.id || window.__isOwner) ? "" : "none";
+    $("modal").classList.remove("hidden");
+  };
+
+  $("modalSave").onclick = async () => {
+    const title = $("modalTitle").value.trim();
+    if (!title) return;
+    const assignee_id = $("modalAssignee").value ? Number($("modalAssignee").value) : null;
+    const status = $("modalStatus").value;
+    try {
+      const original = allTasks.find((t) => t.id === selectedTaskId);
+      if (title !== original.title || assignee_id !== original.assignee_id) {
+        await window.Api.updateTask(selectedTaskId, title, assignee_id);
+      }
+      if (status !== original.status) {
+        await window.Api.updateTaskStatus(selectedTaskId, status);
+      }
+      hideAll();
+      await loadTasks();
+    } catch (err) {
+      $("modalError").textContent = window.errorMessage(err);
+      $("modalError").classList.remove("hidden");
+    }
+  };
+
+  $("modalDelete").onclick = () => {
+    const task = allTasks.find((t) => t.id === selectedTaskId);
+    $("confirmText").textContent = `#${task.id} ${task.title} — 되돌릴 수 없습니다`;
+    $("modal").classList.add("hidden");
+    $("confirm").classList.remove("hidden");
+  };
+
+  $("confirmDelete").onclick = async () => {
+    try {
+      await window.Api.deleteTask(selectedTaskId);
+      hideAll();
+      await loadTasks();
+    } catch (err) {
+      hideAll();
+      alert(window.errorMessage(err));
+    }
+  };
+
+  $("filters").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-filter]");
+    if (!btn) return;
+    currentFilter = btn.dataset.filter;
+    [...$("filters").children].forEach((b) => {
+      b.className = "px-3 py-1.5 rounded-full font-bold " +
+        (b === btn
+          ? "bg-ink dark:bg-fg text-white dark:text-canvas"
+          : "bg-white dark:bg-chip border border-line dark:border-edge text-ink-2 dark:text-dim");
+    });
+    loadTasks();
+  });
+
+  const loadTasks = async () => {
+    allTasks = await window.Api.listTasks(user.team_id, currentFilter);
+    render();
+  };
+
+  document.getElementById("burger").onclick = () => { location.href = "team.html"; };
+
+  (async () => {
+    user = await window.requireAuth({ requireTeam: true });
+    if (!user) return;
+    document.getElementById("meEmail").textContent = user.email;
+    document.getElementById("meEmail").classList.remove("hidden");
+
+    const team = await window.Api.getTeam(user.team_id);
+    document.getElementById("teamName").textContent = team.name + " 팀";
+    members = await window.Api.listMembers(user.team_id);
+    // owner 여부를 카드 삭제 권한 표시에 반영 (creator가 아니어도 owner면 삭제 가능)
+    const isOwner = members.find((m) => m.email === user.email)?.role === "owner";
+    window.__isOwner = isOwner;
+
+    await loadTasks();
+  })();
+</script>
+</body>
+</html>

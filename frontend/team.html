@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow - 팀 선택</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="theme.js"></script>
+<script src="api.js"></script>
+</head>
+
+<body class="bg-page dark:bg-canvas text-ink dark:text-fg font-sans antialiased min-h-screen flex flex-col">
+
+<header class="sticky top-0 z-30 bg-white dark:bg-canvas border-b border-line dark:border-edge">
+  <div class="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 rounded-lg bg-ink dark:bg-fg grid place-items-center text-white dark:text-canvas font-extrabold text-sm">T</div>
+      <span class="font-extrabold tracking-tight">TaskFlow</span>
+    </div>
+    <div class="ml-auto flex items-center gap-2" id="themeSlot"></div>
+    <span id="meEmail" class="hidden sm:block text-sm text-ink-2 dark:text-dim"></span>
+    <button id="logoutBtn" class="text-sm font-bold text-ink-2 dark:text-dim hover:text-ink dark:hover:text-fg transition">로그아웃</button>
+  </div>
+</header>
+
+<main class="flex-1 w-full max-w-3xl mx-auto px-4 py-6 space-y-4">
+  <div id="notice"></div>
+  <div id="body"></div>
+  <p id="note" class="text-center text-[11px] text-ink-3 dark:text-dim pt-1"></p>
+</main>
+
+<script>
+  document.getElementById("themeSlot").innerHTML = window.THEME_BTN;
+  window.initTheme();
+
+  const $ = (id) => document.getElementById(id);
+  const S = window.STRIPE, L = window.LABEL;
+
+  document.getElementById("logoutBtn").onclick = async () => {
+    try { await window.Api.logout(); } catch {}
+    window.Auth.clearToken();
+    location.href = "login.html";
+  };
+
+  const forms = (codeVal = "", codeErr = "", nameErr = "") => `
+    <div class="grid gap-4 md:grid-cols-2">
+      <section class="rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge ${S.green} p-5">
+        <h2 class="text-sm font-extrabold mb-1">새 팀 만들기</h2>
+        <p class="text-[12px] text-ink-2 dark:text-dim mb-4">만든 사람이 리더가 되고 초대 코드가 발급됨</p>
+        <form id="createForm">
+          <label class="block text-xs font-bold mb-1.5">팀 이름</label>
+          <input id="teamName" maxlength="30" placeholder="1 ~ 30자"
+            class="w-full h-11 px-3.5 rounded-xl bg-page dark:bg-chip border ${nameErr ? "border-red-dot" : "border-line dark:border-edge"}
+                   text-sm placeholder:text-ink-3 dark:placeholder:text-dim focus:outline-none focus:border-green-dot transition">
+          ${nameErr ? `<p class="mt-1.5 text-[11px] font-semibold ${L.red}">${nameErr}</p>` : ""}
+          <button type="submit" class="w-full h-11 mt-3 rounded-xl bg-ink dark:bg-fg text-white dark:text-canvas text-sm font-bold transition">만들기</button>
+        </form>
+      </section>
+
+      <section class="rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge ${S.orange} p-5">
+        <h2 class="text-sm font-extrabold mb-1">초대 코드로 합류</h2>
+        <p class="text-[12px] text-ink-2 dark:text-dim mb-4">리더에게 받은 코드를 입력</p>
+        <form id="joinForm">
+          <label class="block text-xs font-bold mb-1.5">초대 코드</label>
+          <input id="inviteCode" maxlength="9" value="${codeVal}" placeholder="ABCD-1234"
+            class="w-full h-11 px-3.5 rounded-xl bg-page dark:bg-chip border ${codeErr ? "border-red-dot" : "border-line dark:border-edge"}
+                   text-sm font-mono tracking-widest uppercase placeholder:text-ink-3 dark:placeholder:text-dim focus:outline-none focus:border-orange-dot transition">
+          ${codeErr
+            ? `<p class="mt-1.5 text-[11px] font-semibold ${L.red}">${codeErr}</p>`
+            : `<p class="mt-1.5 text-[11px] text-ink-3 dark:text-dim">형식 - 대문자 4 + 숫자 4 (하이픈 포함)</p>`}
+          <button type="submit" class="w-full h-11 mt-3 rounded-xl bg-ink dark:bg-fg text-white dark:text-canvas text-sm font-bold transition">합류</button>
+        </form>
+      </section>
+    </div>`;
+
+  const renderTeamHome = async (user) => {
+    $("notice").innerHTML = "";
+    $("body").innerHTML = forms();
+    $("note").textContent = "팀 가입 전에는 칸반 사용 불가";
+
+    $("createForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("teamName").value.trim();
+      try {
+        await window.Api.createTeam(name);
+        location.href = "kanban.html";
+      } catch (err) {
+        $("notice").innerHTML = window.notice("red", "팀 생성 실패", window.errorMessage(err));
+        $("body").innerHTML = forms("", "", err.code === "VALIDATION_ERROR" ? "팀 이름은 1 ~ 30자" : "");
+        wireForms();
+      }
+    });
+
+    $("joinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = $("inviteCode").value.trim().toUpperCase();
+      try {
+        await window.Api.joinTeam(code);
+        location.href = "kanban.html";
+      } catch (err) {
+        const msg =
+          err.code === "VALIDATION_ERROR" ? "형식이 올바르지 않습니다 (예: ABCD-1234)" :
+          err.code === "NOT_FOUND" ? "해당 코드의 팀이 없습니다" :
+          err.code === "ALREADY_IN_TEAM" ? "이미 팀에 소속되어 있습니다" :
+          window.errorMessage(err);
+        $("notice").innerHTML = window.notice("red", "합류 실패", msg);
+        $("body").innerHTML = forms(code, msg);
+        wireForms();
+      }
+    });
+  };
+
+  function wireForms() {
+    renderTeamHome(currentUser);
+  }
+
+  const renderMembers = async (user) => {
+    const [team, members] = await Promise.all([
+      window.Api.getTeam(user.team_id),
+      window.Api.listMembers(user.team_id),
+    ]);
+
+    $("notice").innerHTML = "";
+    $("body").innerHTML = `
+      <section class="rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge ${S.green} p-5">
+        <h2 class="text-sm font-extrabold mb-1">${team.name} 팀</h2>
+        <p class="text-[12px] text-ink-2 dark:text-dim mb-4">초대 코드를 팀원에게 공유하세요</p>
+        <div class="flex items-center gap-2">
+          <code class="flex-1 h-11 px-3.5 grid place-items-center rounded-xl bg-page dark:bg-chip
+                       font-mono text-lg font-bold tracking-[.3em]">${team.invite_code}</code>
+          <button id="copyBtn" class="h-11 px-4 rounded-xl bg-white dark:bg-chip border border-line dark:border-edge text-sm font-bold">복사</button>
+        </div>
+        <div class="flex gap-2 mt-3">
+          <a href="kanban.html" class="flex-1 h-11 grid place-items-center rounded-xl bg-ink dark:bg-fg text-white dark:text-canvas text-sm font-bold">칸반으로 이동</a>
+          <button id="leaveBtn" class="h-11 px-4 rounded-xl bg-white dark:bg-chip border border-line dark:border-edge text-sm font-bold text-red-text dark:text-red-dot">팀 나가기</button>
+        </div>
+      </section>
+      <section class="rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge p-5 mt-4">
+        <div class="flex items-center gap-2 mb-3">
+          <h2 class="text-sm font-extrabold">팀 멤버</h2>
+          <span class="text-xs font-bold text-ink-3 dark:text-dim">${members.length}</span>
+        </div>
+        <div class="space-y-2">
+          ${members.map((m) => `
+            <div class="flex items-center gap-3 rounded-xl bg-white dark:bg-surface border border-line dark:border-edge ${m.role === "owner" ? S.purple : S.blue} px-3.5 py-2.5">
+              <div class="w-7 h-7 rounded-full ${m.role === "owner" ? "bg-purple-dot" : "bg-blue-dot"} shrink-0"></div>
+              <div class="min-w-0">
+                <p class="text-[13px] font-bold truncate">${m.email}</p>
+              </div>
+              <span class="ml-auto shrink-0 px-2 py-0.5 rounded-md text-[10px] font-extrabold
+                           ${m.role === "owner" ? "bg-purple-dot text-white" : "bg-page dark:bg-chip text-ink-2 dark:text-dim"}">${m.role}</span>
+            </div>`).join("")}
+        </div>
+        <p class="mt-3 text-[11px] text-ink-3 dark:text-dim">owner 와 member 구분만. 추방과 역할 변경은 범위 외</p>
+      </section>`;
+
+    $("copyBtn").onclick = () => navigator.clipboard.writeText(team.invite_code);
+    $("leaveBtn").onclick = async () => {
+      if (!confirm("정말 팀을 나가시겠습니까?")) return;
+      await window.Api.leaveTeam(user.team_id);
+      location.reload();
+    };
+    $("note").textContent = "";
+  };
+
+  let currentUser = null;
+  (async () => {
+    const user = await window.requireAuth();
+    if (!user) return;
+    currentUser = user;
+    document.getElementById("meEmail").textContent = user.email;
+    document.getElementById("meEmail").classList.remove("hidden");
+
+    if (user.team_id == null) {
+      await renderTeamHome(user);
+    } else {
+      await renderMembers(user);
+    }
+  })();
+</script>
+</body>
+</html>

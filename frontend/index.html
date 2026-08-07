@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow</title>
+<script src="api.js"></script>
+</head>
+<body>
+<script>
+  (async () => {
+    if (!window.Auth.getToken()) { location.href = "login.html"; return; }
+    try {
+      const user = await window.Api.me();
+      location.href = user.team_id == null ? "team.html" : "kanban.html";
+    } catch {
+      location.href = "login.html";
+    }
+  })();
+</script>
+</body>
+</html>

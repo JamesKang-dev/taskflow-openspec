@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow - 로그인 / 회원가입</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="theme.js"></script>
+<script src="api.js"></script>
+</head>
+
+<body class="bg-page dark:bg-canvas text-ink dark:text-fg font-sans antialiased min-h-screen flex flex-col">
+
+<div class="absolute top-3 right-4 z-40" id="themeSlot"></div>
+
+<main class="flex-1 grid place-items-center px-5 py-10">
+  <div class="w-full max-w-[380px]">
+
+    <div class="flex items-center justify-center gap-2 mb-7">
+      <div class="w-9 h-9 rounded-xl bg-ink dark:bg-fg grid place-items-center text-white dark:text-canvas font-extrabold">T</div>
+      <span class="text-xl font-extrabold tracking-tight">TaskFlow</span>
+    </div>
+
+    <div class="rounded-2xl bg-white dark:bg-surface border border-line dark:border-edge p-6 sm:p-7">
+      <h1 id="title" class="text-lg font-extrabold mb-1">로그인</h1>
+      <p id="sub" class="text-[13px] text-ink-2 dark:text-dim mb-6">팀 업무를 한 화면에서 추적</p>
+
+      <form id="form" class="space-y-4">
+        <div>
+          <label for="email" class="block text-xs font-bold mb-1.5">이메일</label>
+          <input id="email" type="email" required placeholder="user@example.com"
+            class="w-full h-11 px-3.5 rounded-xl bg-page dark:bg-chip border border-line dark:border-edge
+                   text-sm placeholder:text-ink-3 dark:placeholder:text-dim
+                   focus:outline-none focus:border-blue-dot focus:ring-2 focus:ring-blue-dot/25 transition">
+          <p id="errEmail" class="hidden mt-1.5 text-[11px] font-semibold text-red-text dark:text-red-dot"></p>
+        </div>
+
+        <div>
+          <label for="pw" class="block text-xs font-bold mb-1.5">비밀번호</label>
+          <input id="pw" type="password" required placeholder="8자 이상"
+            class="w-full h-11 px-3.5 rounded-xl bg-page dark:bg-chip border border-line dark:border-edge
+                   text-sm placeholder:text-ink-3 dark:placeholder:text-dim
+                   focus:outline-none focus:border-blue-dot focus:ring-2 focus:ring-blue-dot/25 transition">
+          <p id="errPw" class="hidden mt-1.5 text-[11px] font-semibold text-red-text dark:text-red-dot"></p>
+        </div>
+
+        <div id="boxErr" class="hidden rounded-xl bg-page dark:bg-chip border-l-[6px] border-red-dot px-3.5 py-2.5">
+          <p id="boxErrText" class="text-[12px] font-bold text-red-text dark:text-red-dot"></p>
+        </div>
+
+        <button id="submit" type="submit"
+          class="w-full h-11 rounded-xl bg-ink dark:bg-fg text-white dark:text-canvas text-sm font-bold
+                 hover:opacity-90 active:scale-[.99] disabled:opacity-60 transition">로그인</button>
+      </form>
+
+      <p id="switch" class="mt-5 text-center text-[13px] text-ink-2 dark:text-dim"></p>
+    </div>
+  </div>
+</main>
+
+<script>
+  document.getElementById("themeSlot").innerHTML = window.THEME_BTN;
+  window.initTheme();
+
+  const $ = (id) => document.getElementById(id);
+  const email = $("email"), pw = $("pw"), submit = $("submit"), form = $("form");
+  let mode = "login"; // "login" | "signup"
+
+  const clearErrors = () => {
+    ["errEmail", "errPw", "boxErr"].forEach((i) => $(i).classList.add("hidden"));
+    [email, pw].forEach((el) => el.classList.remove("border-red-dot"));
+  };
+
+  const showFieldError = (id, input, msg) => {
+    $(id).textContent = msg;
+    $(id).classList.remove("hidden");
+    input.classList.add("border-red-dot");
+  };
+
+  const showBoxError = (msg) => {
+    $("boxErrText").textContent = msg;
+    $("boxErr").classList.remove("hidden");
+  };
+
+  const renderMode = () => {
+    clearErrors();
+    email.value = "";
+    pw.value = "";
+    if (mode === "login") {
+      $("title").textContent = "로그인";
+      $("sub").textContent = "팀 업무를 한 화면에서 추적";
+      submit.textContent = "로그인";
+      $("switch").innerHTML = `계정이 없으신가요? <a href="#" id="toSignup" class="font-bold text-blue-text dark:text-blue-dot hover:underline">회원가입</a>`;
+      $("toSignup").onclick = (e) => { e.preventDefault(); mode = "signup"; renderMode(); };
+    } else {
+      $("title").textContent = "회원가입";
+      $("sub").textContent = "이메일과 비밀번호만 있으면 시작";
+      submit.textContent = "가입하기";
+      $("switch").innerHTML = `이미 계정이 있으신가요? <a href="#" id="toLogin" class="font-bold text-blue-text dark:text-blue-dot hover:underline">로그인</a>`;
+      $("toLogin").onclick = (e) => { e.preventDefault(); mode = "login"; renderMode(); };
+    }
+  };
+  renderMode();
+
+  const afterAuthSuccess = (user) => {
+    location.href = user.team_id == null ? "team.html" : "kanban.html";
+  };
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearErrors();
+    submit.disabled = true;
+    submit.textContent = "처리 중...";
+
+    try {
+      if (mode === "signup" && pw.value.length < 8) {
+        showFieldError("errPw", pw, "8자 이상 입력해주세요");
+        return;
+      }
+      const res = mode === "signup"
+        ? await window.Api.signup(email.value.trim(), pw.value)
+        : await window.Api.login(email.value.trim(), pw.value);
+      window.Auth.setToken(res.token);
+      afterAuthSuccess(res.user);
+    } catch (err) {
+      if (err.code === "EMAIL_TAKEN") showBoxError(window.errorMessage(err));
+      else if (err.code === "INVALID_CREDENTIALS") showBoxError(window.errorMessage(err));
+      else if (err.code === "VALIDATION_ERROR") showFieldError("errEmail", email, "이메일 형식을 확인해주세요");
+      else showBoxError(window.errorMessage(err));
+    } finally {
+      submit.disabled = false;
+      submit.textContent = mode === "signup" ? "가입하기" : "로그인";
+    }
+  });
+
+  // 이미 로그인되어 있으면 곧바로 다음 화면으로 보낸다
+  (async () => {
+    if (window.Auth.getToken()) {
+      try {
+        const user = await window.Api.me();
+        afterAuthSuccess(user);
+      } catch { /* 토큰 무효 - 로그인 화면에 머무름 (apiFetch가 토큰을 지움) */ }
+    }
+  })();
+</script>
+</body>
+</html>
